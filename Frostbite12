@@ -3,6 +3,7 @@ if workspace:FindFirstChild("MultimonsterIsAppea") then
 else
 	local MAX_COLD = 100
 	local snowsto555rm = true
+	local isEnded = false
 	local currentCold = MAX_COLD
 	local coldLockedDown = false
 	local coldDepleted = false
@@ -594,8 +595,9 @@ else
 	end
 
 	task.spawn(function()
-		while true do
+		while not isEnded do
 			task.wait(0.01)
+			if isEnded then break end
 			if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
 				local hrp = player.Character.HumanoidRootPart
 				local rooms = workspace:FindFirstChild("CurrentRooms")
@@ -713,17 +715,20 @@ else
 			end
 		end
 
-		local TweenService = game:GetService("TweenService")
-
 		local function ExecuteSnowStormSkill()
-			if isExecutingSnowStorm then return end
+			if isExecutingSnowStorm or isEnded or not phase2Started then return end
 			isExecutingSnowStorm = true
 
 			ShowCaption("SnowStorm...", 2)
 			task.wait(2)
 
+			if isEnded or not phase2Started or not currentEntity or not currentEntity.Parent then
+				isExecutingSnowStorm = false
+				return
+			end
+
 			local stormModel = GetGithubModel("https://github.com/eoyoustme2/model/raw/main/SnowStorm.rbxm")
-			if stormModel then
+			if stormModel and not isEnded then
 				stormModel.Name = "ActiveSnowStorm"
 				stormModel.Parent = workspace
 
@@ -763,7 +768,7 @@ else
 
 				if mainPart then
 					touchConn = mainPart.Touched:Connect(function(hit)
-						if hasAttacked then return end
+						if isEnded or hasAttacked then return end
 						local char = hit.Parent
 						if char and char == player.Character then
 							if char:GetAttribute("Hiding") ~= true then
@@ -785,6 +790,7 @@ else
 						local cframeVal = Instance.new("CFrameValue")
 						cframeVal.Value = startCFrame
 						cframeVal.Changed:Connect(function(newCFrame)
+							if isEnded then return end
 							if stormModel and stormModel.Parent then
 								stormModel:PivotTo(newCFrame)
 							end
@@ -793,7 +799,14 @@ else
 						local tweenInfo = TweenInfo.new(8, Enum.EasingStyle.Linear)
 						local tween = TweenService:Create(cframeVal, tweenInfo, {Value = endCFrame})
 						tween:Play()
-						tween.Completed:Wait() 
+
+						local elapsedTween = 0
+						while tween.PlaybackState == Enum.PlaybackState.Playing and not isEnded do
+							elapsedTween += RunService.RenderStepped:Wait()
+						end
+						if isEnded then
+							tween:Cancel()
+						end
 						cframeVal:Destroy()
 
 					elseif stormModel:IsA("BasePart") then
@@ -801,10 +814,19 @@ else
 						local tweenInfo = TweenInfo.new(8, Enum.EasingStyle.Linear)
 						local tween = TweenService:Create(stormModel, tweenInfo, {CFrame = endCFrame})
 						tween:Play()
-						tween.Completed:Wait() 
+
+						while tween.PlaybackState == Enum.PlaybackState.Playing and not isEnded do
+							RunService.RenderStepped:Wait()
+						end
+						if isEnded then
+							tween:Cancel()
+						end
 					end
 				else
-					task.wait(8) 
+					local waitElapsed = 0
+					while waitElapsed < 8 and not isEnded do
+						waitElapsed += task.wait(0.1)
+					end
 				end
 
 				if touchConn then touchConn:Disconnect() end
@@ -817,8 +839,9 @@ else
 		task.spawn(function()
 			local p1Index = 1
 			local p2Index = 1
-			while currentEntity and currentEntity.Parent do
+			while currentEntity and currentEntity.Parent and not isEnded do
 				task.wait(math.random(10, 16))
+				if isEnded then break end
 				if currentEntity and currentEntity.Parent then
 					if not phase2Started then
 						ShowCaption(phase1Lines[p1Index], 3.5)
@@ -838,26 +861,27 @@ else
 		end)
 
 		task.spawn(function()
-			while snowsto555rm do
-				if snowsto555rm then
+			while snowsto555rm and not isEnded do
 				task.wait(20)
-				if phase2Started and not isExecutingSnowStorm then
+				if isEnded or not snowsto555rm then break end
+				if phase2Started and not isExecutingSnowStorm and currentEntity and currentEntity.Parent then
 					ExecuteSnowStormSkill()
 				end
-				end
-				end
+			end
 		end)
 
 		local function ShootSpike()
+			if isEnded or not phase2Started then return end
 			if not player.Character or not player.Character:FindFirstChild("HumanoidRootPart") then return end
 			if not currentEntity or not currentEntity.Parent then return end
 			local hrp = player.Character.HumanoidRootPart
 
 			task.spawn(function()
+				if isEnded or not phase2Started then return end
 				local success, spikeTemplate = pcall(function()
 					return game:GetObjects("rbxassetid://77058492636118")[1]
 				end)
-				if not success or not spikeTemplate then return end
+				if not success or not spikeTemplate or isEnded or not phase2Started then return end
 
 				local spikeGroup = Instance.new("Model")
 				spikeGroup.Name = "IceSpikeGroup"
@@ -903,8 +927,9 @@ else
 
 				local connection
 				connection = RunService.RenderStepped:Connect(function(dt)
-					if not spikeGroup.Parent then
+					if isEnded or not spikeGroup.Parent then
 						if connection then connection:Disconnect() end
+						if spikeGroup and spikeGroup.Parent then spikeGroup:Destroy() end
 						return
 					end
 
@@ -933,6 +958,7 @@ else
 				for _, item in ipairs(spikeData) do
 					if item.Part then
 						local conn = item.Part.Touched:Connect(function(hit)
+							if isEnded then return end
 							local char = hit.Parent
 							local hum = char and char:FindFirstChildOfClass("Humanoid")
 							if char == player.Character and hum then
@@ -957,15 +983,18 @@ else
 		end
 
 		local function GroundSpikeSkill()
+			if isEnded or not phase2Started or not currentEntity or not currentEntity.Parent then return end
 			if not player.Character or not player.Character:FindFirstChild("HumanoidRootPart") then return end
 			local hrp = player.Character.HumanoidRootPart
 
 			task.spawn(function()
+				if isEnded or not phase2Started then return end
 				local success, spikeObj = pcall(function()
 					return game:GetObjects("rbxassetid://77058492636118")[1]
 				end)
-				if not success or not spikeObj then return end
+				if not success or not spikeObj or isEnded or not phase2Started then return end
 
+				spikeObj.Name = "GroundSpikeObj"
 				spikeObj.Parent = workspace
 				local targetPart = spikeObj:IsA("BasePart") and spikeObj or spikeObj:FindFirstChildWhichIsA("BasePart", true)
 
@@ -990,6 +1019,11 @@ else
 
 					task.wait(2)
 
+					if isEnded or not phase2Started or not currentEntity or not currentEntity.Parent then
+						if spikeObj and spikeObj.Parent then spikeObj:Destroy() end
+						return
+					end
+
 					if not targetPart or not targetPart.Parent then return end
 
 					local upPos = spawnPos + Vector3.new(0, 7, 0)
@@ -1001,6 +1035,7 @@ else
 
 					task.spawn(function()
 						wait(0.15)
+						if isEnded or not targetPart or not targetPart.Parent then return end
 						local snd2 = Instance.new("Sound")
 						snd2.SoundId = "rbxassetid://120212342534790"
 						snd2.Volume = 10
@@ -1019,6 +1054,7 @@ else
 
 					local touchConn
 					touchConn = targetPart.Touched:Connect(function(hit)
+						if isEnded then return end
 						local snd25 = Instance.new("Sound")
 						snd25.SoundId = "rbxassetid://119851057500597"
 						snd25.Volume = 10
@@ -1042,14 +1078,16 @@ else
 		end
 
 		local function MultiGroundSpikeSkill()
+			if isEnded or not phase2Started or not currentEntity or not currentEntity.Parent then return end
 			if not player.Character or not player.Character:FindFirstChild("HumanoidRootPart") then return end
 			local hrp = player.Character.HumanoidRootPart
 
 			task.spawn(function()
+				if isEnded or not phase2Started then return end
 				local success, spikeTemplate = pcall(function()
 					return game:GetObjects("rbxassetid://77058492636118")[1]
 				end)
-				if not success or not spikeTemplate then return end
+				if not success or not spikeTemplate or isEnded or not phase2Started then return end
 
 				local spikeGroup = Instance.new("Model")
 				spikeGroup.Name = "MultiGroundSpikeGroup"
@@ -1125,6 +1163,11 @@ else
 
 				task.wait(2)
 
+				if isEnded or not phase2Started or not currentEntity or not currentEntity.Parent then
+					if spikeGroup and spikeGroup.Parent then spikeGroup:Destroy() end
+					return
+				end
+
 				for _, item in ipairs(targetParts) do
 					local targetPart = item.Part
 					if targetPart and targetPart.Parent then
@@ -1139,6 +1182,7 @@ else
 
 				task.spawn(function()
 					wait(0.15)
+					if isEnded then return end
 					for _, item in ipairs(targetParts) do
 						local targetPart = item.Part
 						if targetPart and targetPart.Parent then
@@ -1165,6 +1209,7 @@ else
 					local targetPart = item.Part
 					if targetPart then
 						local conn = targetPart.Touched:Connect(function(hit)
+							if isEnded then return end
 							local snd25 = Instance.new("Sound")
 							snd25.SoundId = "rbxassetid://119851057500597"
 							snd25.Volume = 10
@@ -1190,12 +1235,13 @@ else
 		end
 
 		task.spawn(function()
-			while currentEntity and currentEntity.Parent do
+			while currentEntity and currentEntity.Parent and not isEnded do
 				task.wait(1)
-				if phase2Started and not isExecutingSnowStorm then
+				if isEnded or not phase2Started then break end
+				if not isExecutingSnowStorm then
 					local waitTime = math.random(3, 8)
 					task.wait(waitTime)
-					if phase2Started and currentEntity and currentEntity.Parent and not isExecutingSnowStorm then
+					if not isEnded and phase2Started and currentEntity and currentEntity.Parent and not isExecutingSnowStorm then
 						local chance = math.random(1, 2)
 						if chance == 1 then
 							MultiGroundSpikeSkill()
@@ -1210,7 +1256,7 @@ else
 		local geto
 
 		geto = task.spawn(function()
-			while true do		
+			while not isEnded do		
 				if player.Character then
 					player.Character:SetAttribute("SpeedBoost", -3)
 				end
@@ -1229,9 +1275,6 @@ else
 				camShake:ShakeOnce(60, 2, 0, 1, 1, 12)
 			end)
 		end
-
-		local TweenService = game:GetService("TweenService")
-		local RunService = game:GetService("RunService")
 
 		local RENDER_NAME = "DOORS_FOV_Override"
 
@@ -1280,7 +1323,15 @@ else
 
 				if elapsed >= 126 and not ended then
 					ended = true
+					isEnded = true
 					snowsto555rm = false
+					isExecutingSnowStorm = false
+
+					for _, name in ipairs({"ActiveSnowStorm", "IceSpikeGroup", "MultiGroundSpikeGroup", "GroundSpikeObj"}) do
+						local obj = workspace:FindFirstChild(name)
+						if obj then obj:Destroy() end
+					end
+
 					game.Lighting.FogEnd = 100000
 					game.Lighting.FogStart = 0
 					game.Lighting.FogColor = Color3.fromRGB(255, 255, 255)
@@ -1370,7 +1421,7 @@ else
 					end)
 				end
 
-				if elapsed >= 59 and not phase2Started and not isTransitioning then
+				if elapsed >= 59 and not phase2Started and not isTransitioning and not isEnded then
 					isTransitioning = true
 
 					StopCustomShake()
@@ -1396,8 +1447,6 @@ else
 
 					task.wait(2)
 					Phase1:Destroy()
-
-					local RunService = game:GetService("RunService")
 
 					for _, partitit in pairs(currentEntity:GetDescendants()) do
 						if partitit:IsA("ParticleEmitter") then
@@ -1540,7 +1589,7 @@ else
 
 				if isDashing then
 				else
-					if phase2Started then
+					if phase2Started and not isEnded then
 
 						if not isExecutingSnowStorm then
 							dashTimer = dashTimer + dt
@@ -1600,7 +1649,7 @@ else
 								ShootSpike()
 							end
 						end
-					elseif not phase2Started then
+					elseif not phase2Started and not isEnded then
 						dashTimer = dashTimer + dt
 						local requiredWait = 5
 						if dashTimer >= requiredWait then
@@ -1661,13 +1710,14 @@ else
 		end)
 
 		task.spawn(function()
-			while currentEntity and currentEntity.Parent do
+			while currentEntity and currentEntity.Parent and not isEnded do
 				if isTransitioning and not phase2Started then
 					task.wait(0.1)
 				elseif isExecutingSnowStorm then
 					task.wait(0.1)
 				elseif not phase2Started then
 					task.wait(0.002)
+					if isEnded then break end
 					DrainCold(0.02 , 10)
 					if fillBar and fillBar.Parent then
 						local percent = math.clamp(currentCold / MAX_COLD, 0, 1)
@@ -1675,6 +1725,7 @@ else
 					end
 				else
 					task.wait(0.004)
+					if isEnded then break end
 					DrainCold(0.01 , 5)
 					if fillBar and fillBar.Parent then
 						local percent = math.clamp(currentCold / MAX_COLD, 0, 1)
